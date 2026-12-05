@@ -96,6 +96,22 @@ def csrf_valid():
     return bool(expected) and constant_time_equal(supplied, expected)
 
 
+def stop_process(process):
+    if process.poll() is not None:
+        return
+    try:
+        process.terminate()
+        process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+    except OSError:
+        pass
+
+
 def create_tab(title="Terminal"):
     with LOCK:
         if len(TABS) >= MAX_TABS:
@@ -110,11 +126,30 @@ def create_tab(title="Terminal"):
             "-c", USER + ":" + PASSWORD,
             "-W", "tmux", "new-session", "-A", "-s", tmux_name,
         ]
-        process = subprocess.Popen(
-            command, cwd=str(BASE), stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        try:
+            process = subprocess.Popen(
+                command, cwd=str(BASE), stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            raise RuntimeError("Could not start ttyd: " + str(exc)) from exc
+
+        deadline = time.monotonic() + 3.0
+        ready = False
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError("ttyd exited during startup. Check that the terminal port is free.")
+            try:
+                with socket.create_connection((HOST, port), timeout=0.2):
+                    ready = True
+                    break
+            except OSError:
+                time.sleep(0.1)
+        if not ready:
+            stop_process(process)
+            raise RuntimeError("ttyd did not become ready. Check the port and Termux installation.")
+
         PORTS.add(port)
         TABS[tab_id] = {
             "id": tab_id, "title": safe_title(title), "port": port,
@@ -135,10 +170,7 @@ def close_tab(tab_id):
             )
         except (OSError, subprocess.SubprocessError):
             pass
-        try:
-            tab["process"].terminate()
-        except OSError:
-            pass
+        stop_process(tab["process"])
         PORTS.discard(tab["port"])
         return True
 
@@ -211,7 +243,7 @@ def add_tab():
     data = request.get_json(silent=True) or {}
     try:
         return jsonify(tab=create_tab(data.get("title", "Terminal"))), 201
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         return jsonify(error=str(exc)), 400
 
 
