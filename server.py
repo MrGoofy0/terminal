@@ -150,7 +150,7 @@ def security_headers(response):
 @auth_required
 def home():
     token = session.setdefault("csrf_token", secrets.token_urlsafe(24))
-    return render_template("index.html", csrf_token=token, max_tabs=MAX_TABS)
+    return render_template("index.html", authenticated=True, csrf_token=token, max_tabs=MAX_TABS)
 
 
 @app.route("/login", methods=["GET", "POST"])
