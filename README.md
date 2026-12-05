@@ -77,6 +77,8 @@ Keep the maximum at 10 or lower on devices with limited memory.
 - **Terminal asks for credentials:** enter the same username/password created during setup.
 - **Terminal tab fails to load:** check that ports 8270–8279 are available on your local network.
 - **Forgot password:** stop the server, remove the local `.env`, run `./setup.sh` again and create new credentials.
+- **Login form expired:** reload the login page and submit the form again.
+- **ttyd fails to start:** check that ports 8270–8279 are free and run `pkg install ttyd tmux -y`.
 
 ## Project structure
 
