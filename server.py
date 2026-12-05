@@ -21,6 +21,8 @@ USER = os.environ.get("GT_USER", "")
 PASSWORD = os.environ.get("GT_PASSWORD", "")
 if not USER or not PASSWORD:
     raise SystemExit("Credentials missing. Run ./setup.sh and start with ./start.sh.")
+if ":" in USER or "\\n" in USER or "\\r" in USER:
+    raise SystemExit("GT_USER cannot contain a colon or newline.")
 for executable in ("tmux", "ttyd"):
     if not shutil.which(executable):
         raise SystemExit(executable + " is missing. Run ./setup.sh.")
@@ -135,7 +137,7 @@ def create_tab(title="Terminal"):
         except OSError as exc:
             raise RuntimeError("Could not start ttyd: " + str(exc)) from exc
 
-        deadline = time.monotonic() + 3.0
+        deadline = time.monotonic() + 8.0
         ready = False
         while time.monotonic() < deadline:
             if process.poll() is not None:
