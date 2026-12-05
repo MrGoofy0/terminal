@@ -13,7 +13,7 @@ pkg update -y
 pkg install -y python tmux ttyd
 
 echo "[2/3] Installing Python requirements..."
-python -m pip install --upgrade pip
+# Termux manages pip through its package manager. Do not upgrade pip with pip.
 python -m pip install -r requirements.txt
 
 echo "[3/3] Setting up dashboard credentials..."
