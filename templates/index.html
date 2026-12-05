@@ -11,6 +11,7 @@
 {% if not authenticated %}
 <main class="login-wrap">
   <form class="login-card" method="post" action="{{ url_for('login') }}">
+    <input type="hidden" name="csrf_token" value="{{ login_csrf_token }}">
     <div class="brand-mark">GT</div>
     <h1>GoofyTerminal</h1>
     <p class="muted">Sign in to your private terminal dashboard</p>
@@ -24,7 +25,7 @@
 {% else %}
 <header class="topbar">
   <div class="brand"><span class="brand-mark small">GT</span><strong>GoofyTerminal</strong><span class="connection"><i></i> Local</span></div>
-  <form method="post" action="{{ url_for('logout') }}"><button class="ghost" type="submit">Sign out</button></form>
+  <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="ghost" type="submit">Sign out</button></form>
 </header>
 <main class="workspace">
   <section class="toolbar">
