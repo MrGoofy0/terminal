@@ -31,7 +31,7 @@ chmod +x setup.sh start.sh
 ./setup.sh
 ```
 
-During setup, enter a dashboard username and create a strong password of at least 12 characters. Credentials are stored in the local `.env` file. That file is excluded from Git and must never be uploaded.
+During setup, enter a dashboard username and create a password of at least 1 character. There is no configured maximum password length. Credentials are stored in the local `.env` file. That file is excluded from Git and must never be uploaded.
 
 ## Start
 
