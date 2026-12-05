@@ -1,131 +1,244 @@
-import json, os, re, secrets, socket, subprocess, threading, uuid
-from pathlib import Path
+#!/usr/bin/env python3
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import threading
+import uuid
 from functools import wraps
+from pathlib import Path
+
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
-CFG = json.loads((Path(__file__).parent / "config.json").read_text())
-USER, PASSWORD = os.environ.get("GT_USER", ""), os.environ.get("GT_PASSWORD", "")
+BASE = Path(__file__).resolve().parent
+CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+USER = os.environ.get("GT_USER", "")
+PASSWORD = os.environ.get("GT_PASSWORD", "")
 if not USER or not PASSWORD:
-    raise SystemExit("Run ./setup.sh to configure credentials.")
+    raise SystemExit("Credentials missing. Run ./setup.sh and start with ./start.sh.")
+for executable in ("tmux", "ttyd"):
+    if not shutil.which(executable):
+        raise SystemExit(executable + " is missing. Run ./setup.sh.")
+
 MAX_TABS = min(max(int(CFG.get("max_tabs", 10)), 1), 10)
 DEFAULT_TABS = min(max(int(CFG.get("default_tabs", 1)), 1), MAX_TABS)
-DASH_PORT, TERM_PORT = int(CFG.get("dashboard_port", 8266)), int(CFG.get("terminal_port_start", 8270))
+DASH_PORT = int(CFG.get("dashboard_port", 8266))
+TERM_PORT = int(CFG.get("terminal_port_start", 8270))
+LOCK = threading.RLock()
+TABS = {}
+PORTS = set()
+
+
+def detect_host():
+    configured = CFG.get("host", "auto")
+    if configured != "auto":
+        return configured
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 80))
+        return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        sock.close()
+
+
+HOST = detect_host()
 app = Flask(__name__)
 app.secret_key = os.environ.get("GT_SECRET_KEY") or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict")
-tabs, ports, lock = {}, set(), threading.RLock()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Strict",
+    SESSION_COOKIE_NAME="goofyterminal_session",
+)
 
-def get_host():
-    if CFG.get("host", "auto") != "auto": return CFG["host"]
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("1.1.1.1", 80))
-        return s.getsockname()[0]
-    except OSError: return "127.0.0.1"
-    finally: s.close()
-HOST = get_host()
 
-def auth(fn):
+def safe_title(value):
+    title = re.sub(r"[^A-Za-z0-9 _.-]", "", str(value or "Terminal")).strip()
+    return (title or "Terminal")[:28]
+
+
+def public_tab(tab):
+    return {
+        "id": tab["id"],
+        "title": tab["title"],
+        "url": "http://%s:%s" % (HOST, tab["port"]),
+    }
+
+
+def logged_in():
+    return bool(session.get("authenticated"))
+
+
+def auth_required(fn):
     @wraps(fn)
-    def wrapped(*a, **kw):
-        if not session.get("ok"):
-            return (jsonify(error="Login required"), 401) if request.path.startswith("/api/") else redirect(url_for("login"))
-        return fn(*a, **kw)
+    def wrapped(*args, **kwargs):
+        if not logged_in():
+            if request.path.startswith("/api/"):
+                return jsonify(error="Login required"), 401
+            return redirect(url_for("login"))
+        return fn(*args, **kwargs)
     return wrapped
 
-def title_clean(v):
-    v = re.sub(r"[^A-Za-z0-9 _.-]", "", str(v or "Terminal")).strip()
-    return (v or "Terminal")[:28]
 
-def public(t):
-    return {"id": t["id"], "title": t["title"], "url": "http://%s:%s" % (HOST, t["port"])}
+def csrf_valid():
+    supplied = request.headers.get("X-CSRF-Token", "")
+    expected = session.get("csrf_token", "")
+    return bool(expected) and hmac.compare_digest(supplied, expected)
 
-def create_tab(name="Terminal"):
-    with lock:
-        if len(tabs) >= MAX_TABS: raise ValueError("Maximum tabs reached.")
-        port = next((p for p in range(TERM_PORT, TERM_PORT + MAX_TABS) if p not in ports), None)
-        if port is None: raise ValueError("No terminal port available.")
-        tid = uuid.uuid4().hex[:10]
-        tmux_name = "gt_" + tid
-        cmd = ["ttyd", "-i", HOST, "-p", str(port), "-c", USER + ":" + PASSWORD,
-               "-W", "tmux", "new-session", "-A", "-s", tmux_name]
-        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
-        ports.add(port)
-        tabs[tid] = {"id": tid, "title": title_clean(name), "port": port, "tmux": tmux_name, "proc": proc}
-        return public(tabs[tid])
 
-def close_tab(tid):
-    with lock:
-        t = tabs.pop(tid, None)
-        if not t: return False
-        try: subprocess.run(["tmux", "kill-session", "-t", t["tmux"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
-        except (OSError, subprocess.SubprocessError): pass
-        try: t["proc"].terminate()
-        except OSError: pass
-        ports.discard(t["port"])
+def create_tab(title="Terminal"):
+    with LOCK:
+        if len(TABS) >= MAX_TABS:
+            raise ValueError("Maximum number of tabs reached.")
+        port = next((p for p in range(TERM_PORT, TERM_PORT + MAX_TABS) if p not in PORTS), None)
+        if port is None:
+            raise ValueError("No terminal port is available.")
+        tab_id = uuid.uuid4().hex[:10]
+        tmux_name = "goofy_" + tab_id
+        command = [
+            "ttyd", "-i", HOST, "-p", str(port),
+            "-c", USER + ":" + PASSWORD,
+            "-W", "tmux", "new-session", "-A", "-s", tmux_name,
+        ]
+        process = subprocess.Popen(
+            command, cwd=str(BASE), stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        PORTS.add(port)
+        TABS[tab_id] = {
+            "id": tab_id, "title": safe_title(title), "port": port,
+            "tmux": tmux_name, "process": process,
+        }
+        return public_tab(TABS[tab_id])
+
+
+def close_tab(tab_id):
+    with LOCK:
+        tab = TABS.pop(tab_id, None)
+        if not tab:
+            return False
+        try:
+            subprocess.run(
+                ["tmux", "kill-session", "-t", tab["tmux"]],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            tab["process"].terminate()
+        except OSError:
+            pass
+        PORTS.discard(tab["port"])
         return True
 
-def csrf_ok():
-    return secrets.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf", ""))
+
+@app.after_request
+def security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 @app.get("/")
+@auth_required
 def home():
-    return render_template("index.html", csrf=session.get("csrf", ""), max_tabs=MAX_TABS) if session.get("ok") else redirect(url_for("login"))
+    token = session.setdefault("csrf_token", secrets.token_urlsafe(24))
+    return render_template("index.html", csrf_token=token, max_tabs=MAX_TABS)
+
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
     if request.method == "POST":
-        if secrets.compare_digest(request.form.get("username", ""), USER) and secrets.compare_digest(request.form.get("password", ""), PASSWORD):
+        username = request.form.get("username", "")
+        password = request.form.get("password", "")
+        if hmac.compare_digest(username, USER) and hmac.compare_digest(password, PASSWORD):
             session.clear()
-            session["ok"], session["csrf"] = True, secrets.token_urlsafe(24)
+            session["authenticated"] = True
+            session["csrf_token"] = secrets.token_urlsafe(24)
             return redirect(url_for("home"))
         error = "Incorrect username or password."
-    return render_template("login.html", error=error)
+    return render_template("index.html", authenticated=False, login_error=error,
+                           csrf_token="", max_tabs=MAX_TABS)
+
 
 @app.post("/logout")
-@auth
+@auth_required
 def logout():
     session.clear()
     return redirect(url_for("login"))
 
+
+@app.before_request
+def protect_api():
+    if request.path.startswith("/api/"):
+        if not logged_in():
+            return jsonify(error="Login required"), 401
+        if request.method in ("POST", "PATCH", "DELETE") and not csrf_valid():
+            return jsonify(error="Invalid request token"), 403
+
+
 @app.get("/api/tabs")
-@auth
+@auth_required
 def list_tabs():
-    with lock: return jsonify(tabs=[public(t) for t in tabs.values()], max_tabs=MAX_TABS)
+    with LOCK:
+        return jsonify(tabs=[public_tab(tab) for tab in TABS.values()], max_tabs=MAX_TABS)
+
 
 @app.post("/api/tabs")
-@auth
+@auth_required
 def add_tab():
-    if not csrf_ok(): return jsonify(error="Invalid request token"), 403
-    try: return jsonify(tab=create_tab((request.get_json(silent=True) or {}).get("title"))), 201
-    except (ValueError, OSError) as e: return jsonify(error=str(e)), 400
+    data = request.get_json(silent=True) or {}
+    try:
+        return jsonify(tab=create_tab(data.get("title", "Terminal"))), 201
+    except (ValueError, OSError) as exc:
+        return jsonify(error=str(exc)), 400
 
-@app.patch("/api/tabs/<tid>")
-@auth
-def rename_tab(tid):
-    if not csrf_ok(): return jsonify(error="Invalid request token"), 403
-    with lock:
-        t = tabs.get(tid)
-        if not t: return jsonify(error="Tab not found"), 404
-        t["title"] = title_clean((request.get_json(silent=True) or {}).get("title"))
-        return jsonify(tab=public(t))
 
-@app.delete("/api/tabs/<tid>")
-@auth
-def remove_tab(tid):
-    if not csrf_ok(): return jsonify(error="Invalid request token"), 403
-    with lock:
-        if len(tabs) <= 1: return jsonify(error="At least one tab must remain."), 400
-    if not close_tab(tid): return jsonify(error="Tab not found"), 404
+@app.patch("/api/tabs/<tab_id>")
+@auth_required
+def rename_tab(tab_id):
+    data = request.get_json(silent=True) or {}
+    with LOCK:
+        tab = TABS.get(tab_id)
+        if not tab:
+            return jsonify(error="Terminal tab not found."), 404
+        tab["title"] = safe_title(data.get("title"))
+        return jsonify(tab=public_tab(tab))
+
+
+@app.delete("/api/tabs/<tab_id>")
+@auth_required
+def delete_tab(tab_id):
+    with LOCK:
+        if len(TABS) <= 1:
+            return jsonify(error="At least one terminal tab must remain."), 400
+    if not close_tab(tab_id):
+        return jsonify(error="Terminal tab not found."), 404
     return jsonify(ok=True)
+
+
+def cleanup():
+    for tab_id in list(TABS):
+        close_tab(tab_id)
+
 
 if __name__ == "__main__":
     try:
-        for _ in range(DEFAULT_TABS): create_tab()
-        print("GoofyTerminal: http://%s:%s" % (HOST, DASH_PORT))
-        print("Private Wi-Fi only. Maximum tabs: %d" % MAX_TABS)
-        app.run(host=HOST, port=DASH_PORT, debug=False, threaded=True)
+        for _ in range(DEFAULT_TABS):
+            create_tab()
+        print("\nGoofyTerminal dashboard: http://%s:%s" % (HOST, DASH_PORT))
+        print("LAN use only. Terminal ports: %d-%d. Press Ctrl+C to stop.\n" %
+              (TERM_PORT, TERM_PORT + MAX_TABS - 1))
+        app.run(host=HOST, port=DASH_PORT, debug=False, threaded=True, use_reloader=False)
+    except KeyboardInterrupt:
+        pass
     finally:
-        for tid in list(tabs): close_tab(tid)
+        cleanup()
