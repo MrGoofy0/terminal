@@ -8,6 +8,7 @@ import shutil
 import socket
 import subprocess
 import threading
+import time
 import uuid
 from functools import wraps
 from pathlib import Path
@@ -57,6 +58,10 @@ app.config.update(
 )
 
 
+def constant_time_equal(left, right):
+    return hmac.compare_digest(str(left).encode("utf-8"), str(right).encode("utf-8"))
+
+
 def safe_title(value):
     title = re.sub(r"[^A-Za-z0-9 _.-]", "", str(value or "Terminal")).strip()
     return (title or "Terminal")[:28]
@@ -88,7 +93,7 @@ def auth_required(fn):
 def csrf_valid():
     supplied = request.headers.get("X-CSRF-Token", "")
     expected = session.get("csrf_token", "")
-    return bool(expected) and hmac.compare_digest(supplied, expected)
+    return bool(expected) and constant_time_equal(supplied, expected)
 
 
 def create_tab(title="Terminal"):
@@ -155,23 +160,31 @@ def home():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    if logged_in() and request.method == "GET":
+        return redirect(url_for("home"))
     error = None
+    login_token = session.setdefault("login_csrf_token", secrets.token_urlsafe(24))
     if request.method == "POST":
+        if not constant_time_equal(request.form.get("csrf_token", ""), login_token):
+            error = "Login form expired. Refresh the page and try again."
+            return render_template("index.html", authenticated=False, login_error=error, csrf_token="", login_csrf_token=login_token, max_tabs=MAX_TABS), 400
         username = request.form.get("username", "")
         password = request.form.get("password", "")
-        if hmac.compare_digest(username, USER) and hmac.compare_digest(password, PASSWORD):
+        if constant_time_equal(username, USER) and constant_time_equal(password, PASSWORD):
             session.clear()
             session["authenticated"] = True
             session["csrf_token"] = secrets.token_urlsafe(24)
             return redirect(url_for("home"))
         error = "Incorrect username or password."
     return render_template("index.html", authenticated=False, login_error=error,
-                           csrf_token="", max_tabs=MAX_TABS)
+                           csrf_token="", login_csrf_token=login_token, max_tabs=MAX_TABS)
 
 
 @app.post("/logout")
 @auth_required
 def logout():
+    if not csrf_valid(request.form.get("csrf_token", "")):
+        return "Invalid request token. Refresh the dashboard and try again.", 403
     session.clear()
     return redirect(url_for("login"))
 
