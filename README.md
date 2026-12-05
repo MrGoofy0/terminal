@@ -4,7 +4,7 @@ GoofyTerminal is a lightweight browser-based terminal dashboard for Termux. It u
 
 ## Features
 
-- Login-protected dashboard.
+- Passwordless dashboard (no username or password prompt).
 - Independent terminal tabs backed by tmux.
 - Add, switch, rename and close tabs.
 - Starts with 1 tab; supports up to 10 tabs.
@@ -31,7 +31,7 @@ chmod +x setup.sh start.sh
 ./setup.sh
 ```
 
-During setup, enter a dashboard username and create a password of at least 1 character. There is no configured maximum password length. Credentials are stored in the local `.env` file. That file is excluded from Git and must never be uploaded.
+Setup does not ask for credentials. The dashboard and terminal are passwordless.
 
 ## Start
 
@@ -42,10 +42,6 @@ During setup, enter a dashboard username and create a password of at least 1 cha
 Termux prints the dashboard URL and local Wi-Fi address. Open the printed URL in a browser on a device connected to the same Wi-Fi network.
 
 Press `Ctrl+C` in Termux to stop the server.
-
-## Terminal authentication
-
-Each ttyd terminal has its own HTTP Basic Authentication prompt. Use the same username and password created during setup when the browser asks for terminal credentials.
 
 ## Configuration
 
@@ -65,19 +61,15 @@ Keep the maximum at 10 or lower on devices with limited memory.
 
 - This project is designed for a trusted private Wi-Fi network only.
 - Do not expose it to the public Internet, use a public tunnel, or configure router port forwarding.
-- Anyone with dashboard and terminal credentials can execute commands as the Termux app user.
+- **There is no login or password. Anyone who can reach the dashboard or terminal ports on your Wi-Fi can execute commands as the Termux app user.**
 - HTTP traffic is not encrypted. Do not use this on public or untrusted Wi-Fi.
-- Use a unique strong password and keep `.env` private.
 - Keep Termux running. Android battery management may stop background processes.
 
 ## Troubleshooting
 
 - **Missing ttyd/tmux:** run `./setup.sh` again.
 - **Dashboard does not open:** check that both devices use the same Wi-Fi and use the exact IP/port printed in Termux.
-- **Terminal asks for credentials:** enter the same username/password created during setup.
 - **Terminal tab fails to load:** check that ports 8270–8279 are available on your local network.
-- **Forgot password:** stop the server, remove the local `.env`, run `./setup.sh` again and create new credentials.
-- **Login form expired:** reload the login page and submit the form again.
 - **ttyd fails to start:** check that ports 8270–8279 are free and run `pkg install ttyd tmux -y`.
 
 ## Project structure
