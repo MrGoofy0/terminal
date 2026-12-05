@@ -23,7 +23,7 @@ if [ ! -f .env ]; then
   while true; do
     read -r -s -p "Create a strong password (minimum 12 characters): " GT_PASSWORD
     echo
-    PASS_LEN=$(printf %s "$GT_PASSWORD" | wc -c)
+    PASS_LEN=$(printf %s "$GT_PASSWORD" | python -c 'import sys; print(len(sys.stdin.read()))')
     if [ "$PASS_LEN" -ge 12 ]; then break; fi
     echo "Password must contain at least 12 characters."
   done
