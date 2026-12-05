@@ -21,11 +21,11 @@ if [ ! -f .env ]; then
   read -r -p "Dashboard username [admin]: " GT_USER
   if [ -z "$GT_USER" ]; then GT_USER="admin"; fi
   while true; do
-    read -r -s -p "Create a strong password (minimum 12 characters): " GT_PASSWORD
+    read -r -s -p "Create a password (at least 1 character; no maximum): " GT_PASSWORD
     echo
     PASS_LEN=$(printf %s "$GT_PASSWORD" | python -c 'import sys; print(len(sys.stdin.read()))')
     if [ "$PASS_LEN" -ge 1 ]; then break; fi
-    echo "Password must contain at least 12 characters."
+    echo "Password must contain at least 1 character."
   done
   umask 077
   printf 'GT_USER=%q\nGT_PASSWORD=%q\n' "$GT_USER" "$GT_PASSWORD" > .env
