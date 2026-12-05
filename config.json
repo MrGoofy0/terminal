@@ -1,0 +1,7 @@
+{
+  "host": "auto",
+  "dashboard_port": 8266,
+  "terminal_port_start": 8270,
+  "default_tabs": 1,
+  "max_tabs": 10
+}
