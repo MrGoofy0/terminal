@@ -8,24 +8,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-{% if not authenticated %}
-<main class="login-wrap">
-  <form class="login-card" method="post" action="{{ url_for('login') }}">
-    <input type="hidden" name="csrf_token" value="{{ login_csrf_token }}">
-    <div class="brand-mark">GT</div>
-    <h1>GoofyTerminal</h1>
-    <p class="muted">Sign in to your private terminal dashboard</p>
-    {% if login_error %}<p class="error">{{ login_error }}</p>{% endif %}
-    <label>Username<input name="username" autocomplete="username" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="primary full" type="submit">Sign in</button>
-    <p class="hint">For trusted local Wi-Fi networks only.</p>
-  </form>
-</main>
-{% else %}
 <header class="topbar">
-  <div class="brand"><span class="brand-mark small">GT</span><strong>GoofyTerminal</strong><span class="connection"><i></i> Local</span></div>
-  <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="ghost" type="submit">Sign out</button></form>
+  <div class="brand"><span class="brand-mark small">GT</span><strong>GoofyTerminal</strong><span class="connection"><i></i> Local · No login</span></div>
 </header>
 <main class="workspace">
   <section class="toolbar">
@@ -38,11 +22,10 @@
     <div id="terminal-empty" class="empty-state" hidden>No terminal selected.</div>
     <iframe id="terminal-frame" title="Terminal session" allow="clipboard-read; clipboard-write"></iframe>
   </section>
-  <p class="footnote">Sessions stay active while the Termux server runs. A server/device restart clears them.</p>
+  <p class="footnote">Passwordless access: anyone who can reach this device on the network may control this terminal. Use only on a trusted private Wi-Fi network.</p>
   <p id="status" class="status" role="status"></p>
 </main>
 <script>window.GT_CSRF_TOKEN = {{ csrf_token|tojson }};</script>
 <script src="{{ url_for('static', filename='app.js') }}" defer></script>
-{% endif %}
 </body>
 </html>
