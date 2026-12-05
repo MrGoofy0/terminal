@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import hmac
 import json
 import os
 import re
@@ -10,19 +9,12 @@ import subprocess
 import threading
 import time
 import uuid
-from functools import wraps
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, jsonify, render_template, request
 
 BASE = Path(__file__).resolve().parent
 CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
-USER = os.environ.get("GT_USER", "")
-PASSWORD = os.environ.get("GT_PASSWORD", "")
-if not USER or not PASSWORD:
-    raise SystemExit("Credentials missing. Run ./setup.sh and start with ./start.sh.")
-if ":" in USER or "\\n" in USER or "\\r" in USER:
-    raise SystemExit("GT_USER cannot contain a colon or newline.")
 for executable in ("tmux", "ttyd"):
     if not shutil.which(executable):
         raise SystemExit(executable + " is missing. Run ./setup.sh.")
@@ -52,16 +44,7 @@ def detect_host():
 
 HOST = detect_host()
 app = Flask(__name__)
-app.secret_key = os.environ.get("GT_SECRET_KEY") or secrets.token_hex(32)
-app.config.update(
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Strict",
-    SESSION_COOKIE_NAME="goofyterminal_session",
-)
-
-
-def constant_time_equal(left, right):
-    return hmac.compare_digest(str(left).encode("utf-8"), str(right).encode("utf-8"))
+CSRF_TOKEN = secrets.token_urlsafe(32)
 
 
 def safe_title(value):
@@ -77,25 +60,9 @@ def public_tab(tab):
     }
 
 
-def logged_in():
-    return bool(session.get("authenticated"))
-
-
-def auth_required(fn):
-    @wraps(fn)
-    def wrapped(*args, **kwargs):
-        if not logged_in():
-            if request.path.startswith("/api/"):
-                return jsonify(error="Login required"), 401
-            return redirect(url_for("login"))
-        return fn(*args, **kwargs)
-    return wrapped
-
-
 def csrf_valid():
     supplied = request.headers.get("X-CSRF-Token", "")
-    expected = session.get("csrf_token", "")
-    return bool(expected) and constant_time_equal(supplied, expected)
+    return secrets.compare_digest(supplied, CSRF_TOKEN)
 
 
 def stop_process(process):
@@ -125,7 +92,6 @@ def create_tab(title="Terminal"):
         tmux_name = "goofy_" + tab_id
         command = [
             "ttyd", "-i", HOST, "-p", str(port),
-            "-c", USER + ":" + PASSWORD,
             "-W", "tmux", "new-session", "-A", "-s", tmux_name,
         ]
         try:
@@ -186,61 +152,24 @@ def security_headers(response):
 
 
 @app.get("/")
-@auth_required
 def home():
-    token = session.setdefault("csrf_token", secrets.token_urlsafe(24))
-    return render_template("index.html", authenticated=True, csrf_token=token, max_tabs=MAX_TABS)
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if logged_in() and request.method == "GET":
-        return redirect(url_for("home"))
-    error = None
-    login_token = session.setdefault("login_csrf_token", secrets.token_urlsafe(24))
-    if request.method == "POST":
-        if not constant_time_equal(request.form.get("csrf_token", ""), login_token):
-            error = "Login form expired. Refresh the page and try again."
-            return render_template("index.html", authenticated=False, login_error=error, csrf_token="", login_csrf_token=login_token, max_tabs=MAX_TABS), 400
-        username = request.form.get("username", "")
-        password = request.form.get("password", "")
-        if constant_time_equal(username, USER) and constant_time_equal(password, PASSWORD):
-            session.clear()
-            session["authenticated"] = True
-            session["csrf_token"] = secrets.token_urlsafe(24)
-            return redirect(url_for("home"))
-        error = "Incorrect username or password."
-    return render_template("index.html", authenticated=False, login_error=error,
-                           csrf_token="", login_csrf_token=login_token, max_tabs=MAX_TABS)
-
-
-@app.post("/logout")
-@auth_required
-def logout():
-    if not csrf_valid(request.form.get("csrf_token", "")):
-        return "Invalid request token. Refresh the dashboard and try again.", 403
-    session.clear()
-    return redirect(url_for("login"))
+    return render_template("index.html", csrf_token=CSRF_TOKEN, max_tabs=MAX_TABS)
 
 
 @app.before_request
 def protect_api():
-    if request.path.startswith("/api/"):
-        if not logged_in():
-            return jsonify(error="Login required"), 401
-        if request.method in ("POST", "PATCH", "DELETE") and not csrf_valid():
-            return jsonify(error="Invalid request token"), 403
+    if request.path.startswith("/api/") and request.method in ("POST", "PATCH", "DELETE"):
+        if not csrf_valid():
+            return jsonify(error="Invalid request token. Reload the dashboard."), 403
 
 
 @app.get("/api/tabs")
-@auth_required
 def list_tabs():
     with LOCK:
         return jsonify(tabs=[public_tab(tab) for tab in TABS.values()], max_tabs=MAX_TABS)
 
 
 @app.post("/api/tabs")
-@auth_required
 def add_tab():
     data = request.get_json(silent=True) or {}
     try:
@@ -250,7 +179,6 @@ def add_tab():
 
 
 @app.patch("/api/tabs/<tab_id>")
-@auth_required
 def rename_tab(tab_id):
     data = request.get_json(silent=True) or {}
     with LOCK:
@@ -262,7 +190,6 @@ def rename_tab(tab_id):
 
 
 @app.delete("/api/tabs/<tab_id>")
-@auth_required
 def delete_tab(tab_id):
     with LOCK:
         if len(TABS) <= 1:
