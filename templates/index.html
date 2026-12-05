@@ -1,6 +1,47 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GoofyTerminal</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header class="topbar"><div class="brand"><span class="brand-mark small">&gt;_</span><strong>GoofyTerminal</strong><span class="status">● Private Wi-Fi</span></div><form method="post" action="/logout"><button class="ghost">Sign out</button></form></header>
-<main class="workspace"><div class="tabbar"><div id="tabs" class="tabs" role="tablist"></div><div class="tab-actions"><button id="renameBtn" class="ghost">Rename</button><button id="closeBtn" class="ghost danger">×</button><button id="addBtn" class="primary">+ New</button></div></div>
-<section class="terminal-wrap"><iframe id="terminal" title="Terminal session" allow="clipboard-read; clipboard-write"></iframe></section><footer><span>Refresh-safe tmux sessions · Restart clears sessions</span><span id="count"></span></footer><p id="notice" class="notice" role="status"></p></main>
-<script>window.GT_CONFIG={csrf:{{ csrf|tojson }},maxTabs:{{ max_tabs|tojson }}};</script><script src="/static/app.js" defer></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <title>GoofyTerminal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% if not authenticated %}
+<main class="login-wrap">
+  <form class="login-card" method="post" action="{{ url_for('login') }}">
+    <div class="brand-mark">GT</div>
+    <h1>GoofyTerminal</h1>
+    <p class="muted">Sign in to your private terminal dashboard</p>
+    {% if login_error %}<p class="error">{{ login_error }}</p>{% endif %}
+    <label>Username<input name="username" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary full" type="submit">Sign in</button>
+    <p class="hint">For trusted local Wi-Fi networks only.</p>
+  </form>
+</main>
+{% else %}
+<header class="topbar">
+  <div class="brand"><span class="brand-mark small">GT</span><strong>GoofyTerminal</strong><span class="connection"><i></i> Local</span></div>
+  <form method="post" action="{{ url_for('logout') }}"><button class="ghost" type="submit">Sign out</button></form>
+</header>
+<main class="workspace">
+  <section class="toolbar">
+    <div><h1>Terminal</h1><p class="muted">Independent tmux sessions</p></div>
+    <button id="add-tab" class="primary" type="button">＋ New tab</button>
+  </section>
+  <nav id="tabs" class="tabs" aria-label="Terminal tabs"></nav>
+  <section class="terminal-shell">
+    <div class="terminal-head"><span id="active-name">Terminal</span><div class="terminal-actions"><button id="rename-tab" class="ghost" type="button">Rename</button><button id="close-tab" class="ghost danger-text" type="button">Close tab</button></div></div>
+    <div id="terminal-empty" class="empty-state" hidden>No terminal selected.</div>
+    <iframe id="terminal-frame" title="Terminal session" allow="clipboard-read; clipboard-write"></iframe>
+  </section>
+  <p class="footnote">Sessions stay active while the Termux server runs. A server/device restart clears them.</p>
+  <p id="status" class="status" role="status"></p>
+</main>
+<script>window.GT_CSRF_TOKEN = {{ csrf_token|tojson }};</script>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+{% endif %}
+</body>
+</html>
