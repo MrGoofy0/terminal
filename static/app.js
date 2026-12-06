@@ -33,6 +33,9 @@
     tabsNode.replaceChildren();
 
     tabs.forEach(tab => {
+      const item = document.createElement("div");
+      item.className = "tab-item";
+
       const button = document.createElement("button");
       button.className = "tab" + (tab.id === activeId ? " active" : "");
       button.type = "button";
@@ -40,14 +43,30 @@
       button.setAttribute("aria-current", tab.id === activeId ? "page" : "false");
       button.addEventListener("click", () => {
         activeId = tab.id;
+        showStatus("");
         render();
       });
-      tabsNode.appendChild(button);
+      item.appendChild(button);
+
+      if (tabs.length > 1) {
+        const closeButton = document.createElement("button");
+        closeButton.className = "close-tab";
+        closeButton.type = "button";
+        closeButton.textContent = "×";
+        closeButton.setAttribute("aria-label", "Close " + tab.title);
+        closeButton.title = "Close tab";
+        closeButton.addEventListener("click", () => closeTab(tab.id));
+        item.appendChild(closeButton);
+      }
+
+      tabsNode.appendChild(item);
     });
 
     const active = tabs.find(tab => tab.id === activeId);
     if (!active) {
       frame.hidden = true;
+      frame.removeAttribute("src");
+      delete frame.dataset.session;
       empty.hidden = false;
       return;
     }
@@ -57,6 +76,26 @@
     if (frame.dataset.session !== active.id) {
       frame.src = active.url;
       frame.dataset.session = active.id;
+    }
+  }
+
+  async function closeTab(tabId) {
+    if (tabs.length <= 1) return;
+
+    const closingIndex = tabs.findIndex(tab => tab.id === tabId);
+    const wasActive = activeId === tabId;
+    try {
+      await api("/api/tabs/" + encodeURIComponent(tabId), { method: "DELETE" });
+      tabs = tabs.filter(tab => tab.id !== tabId);
+
+      if (wasActive) {
+        const nextIndex = Math.min(closingIndex, tabs.length - 1);
+        activeId = tabs[nextIndex]?.id || null;
+      }
+      showStatus("");
+      render();
+    } catch (error) {
+      showStatus(error.message);
     }
   }
 
