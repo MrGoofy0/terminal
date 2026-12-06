@@ -6,14 +6,18 @@ button{font:inherit;cursor:pointer}
 .terminal-app{width:100%;height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
 .tabbar{height:44px;min-height:44px;display:flex;align-items:stretch;gap:6px;padding:5px 8px;background:#12151a;border-bottom:1px solid var(--line)}
 .tabs{display:flex;align-items:stretch;gap:5px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin}
-.tab,.add-tab{border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted);padding:0 14px;white-space:nowrap}
-.tab.active{background:#292f39;color:#fff;border-color:#586273}
-.add-tab{width:34px;min-width:34px;padding:0;font-size:21px;line-height:1;color:var(--text)}
-.tab:hover,.add-tab:hover{border-color:#687184;color:#fff}
+.tab-item{display:flex;align-items:stretch;flex:0 0 auto;border:1px solid var(--line);border-radius:6px;background:var(--panel);overflow:hidden}
+.tab{border:0;background:transparent;color:var(--muted);padding:0 12px;white-space:nowrap}
+.tab.active{background:#292f39;color:#fff}
+.close-tab{width:27px;min-width:27px;border:0;border-left:1px solid var(--line);background:transparent;color:var(--muted);font-size:19px;line-height:1;padding:0}
+.close-tab:hover{background:#4a252b;color:#fff}
+.tab-item:hover{border-color:#687184}
+.add-tab{width:34px;min-width:34px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);padding:0;font-size:21px;line-height:1}
+.add-tab:hover{border-color:#687184;color:#fff}
 button:disabled{opacity:.5;cursor:wait}
 iframe{display:block;flex:1;width:100%;height:calc(100% - 44px);min-height:0;border:0;background:#090b0e}
 iframe[hidden]{display:none}
 .empty-state{flex:1;display:grid;place-items:center;color:var(--muted)}
 .status{position:fixed;left:10px;bottom:10px;max-width:calc(100% - 20px);margin:0;padding:7px 10px;border:1px solid #674044;border-radius:6px;background:#28191d;color:#ffb5b5;font-size:12px}
 .status[hidden]{display:none}
-@media(max-width:600px){.tabbar{height:42px;min-height:42px;padding:4px 6px}.tab{padding:0 11px}iframe{height:calc(100% - 42px)}}
+@media(max-width:600px){.tabbar{height:42px;min-height:42px;padding:4px 6px}.tab{padding:0 10px}.close-tab{width:25px;min-width:25px}iframe{height:calc(100% - 42px)}}
