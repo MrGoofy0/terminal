@@ -3,29 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111318">
-  <title>GoofyTerminal</title>
+  <meta name="theme-color" content="#090b0e">
+  <title>Terminal</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand"><span class="brand-mark small">GT</span><strong>GoofyTerminal</strong><span class="connection"><i></i> Local · No login</span></div>
-</header>
-<main class="workspace">
-  <section class="toolbar">
-    <div><h1>Terminal</h1><p class="muted">Independent tmux sessions</p></div>
-    <button id="add-tab" class="primary" type="button">＋ New tab</button>
-  </section>
-  <nav id="tabs" class="tabs" aria-label="Terminal tabs"></nav>
-  <section class="terminal-shell">
-    <div class="terminal-head"><span id="active-name">Terminal</span><div class="terminal-actions"><button id="rename-tab" class="ghost" type="button">Rename</button><button id="close-tab" class="ghost danger-text" type="button">Close tab</button></div></div>
-    <div id="terminal-empty" class="empty-state" hidden>No terminal selected.</div>
+  <main class="terminal-app">
+    <div class="tabbar">
+      <nav id="tabs" class="tabs" aria-label="Terminal tabs"></nav>
+      <button id="add-tab" class="add-tab" type="button" aria-label="New terminal tab" title="New tab">+</button>
+    </div>
     <iframe id="terminal-frame" title="Terminal session" allow="clipboard-read; clipboard-write"></iframe>
-  </section>
-  <p class="footnote">Passwordless access: anyone who can reach this device on the network may control this terminal. Use only on a trusted private Wi-Fi network.</p>
-  <p id="status" class="status" role="status"></p>
-</main>
-<script>window.GT_CSRF_TOKEN = {{ csrf_token|tojson }};</script>
-<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+    <div id="terminal-empty" class="empty-state" hidden>No terminal tab available.</div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </main>
+  <script>window.GT_CSRF_TOKEN = {{ csrf_token|tojson }};</script>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>
