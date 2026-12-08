@@ -3,11 +3,12 @@
   if (!tabsNode) return;
 
   const frame = document.getElementById("terminal-frame");
-  const empty = document.getElementById("terminal-empty");
   const status = document.getElementById("status");
   const addButton = document.getElementById("add-tab");
+
   let tabs = [];
   let activeId = null;
+  let maxTabs = 10;
 
   async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -29,36 +30,43 @@
     status.hidden = !message;
   }
 
+  function selectTab(tabId) {
+    activeId = tabId;
+    showStatus("");
+    render();
+  }
+
   function render() {
     tabsNode.replaceChildren();
 
     tabs.forEach(tab => {
       const item = document.createElement("div");
-      item.className = "tab-item";
+      item.className = "tab-item" + (tab.id === activeId ? " selected" : "");
 
-      const button = document.createElement("button");
-      button.className = "tab" + (tab.id === activeId ? " active" : "");
-      button.type = "button";
-      button.textContent = tab.title;
-      button.setAttribute("aria-current", tab.id === activeId ? "page" : "false");
-      button.addEventListener("click", () => {
-        activeId = tab.id;
-        showStatus("");
-        render();
+      const selectButton = document.createElement("button");
+      selectButton.className = "tab";
+      selectButton.type = "button";
+      selectButton.textContent = tab.title;
+      selectButton.title = "Click to switch • Double-click to rename";
+      selectButton.setAttribute("aria-current", tab.id === activeId ? "page" : "false");
+      selectButton.addEventListener("click", () => selectTab(tab.id));
+      selectButton.addEventListener("dblclick", event => {
+        event.preventDefault();
+        renameTab(tab);
       });
-      item.appendChild(button);
 
-      if (tabs.length > 1) {
-        const closeButton = document.createElement("button");
-        closeButton.className = "close-tab";
-        closeButton.type = "button";
-        closeButton.textContent = "×";
-        closeButton.setAttribute("aria-label", "Close " + tab.title);
-        closeButton.title = "Close tab";
-        closeButton.addEventListener("click", () => closeTab(tab.id));
-        item.appendChild(closeButton);
-      }
+      const closeButton = document.createElement("button");
+      closeButton.className = "close-tab";
+      closeButton.type = "button";
+      closeButton.textContent = "×";
+      closeButton.setAttribute("aria-label", "Close " + tab.title);
+      closeButton.title = "Close terminal";
+      closeButton.addEventListener("click", event => {
+        event.stopPropagation();
+        closeTab(tab.id);
+      });
 
+      item.append(selectButton, closeButton);
       tabsNode.appendChild(item);
     });
 
@@ -67,11 +75,9 @@
       frame.hidden = true;
       frame.removeAttribute("src");
       delete frame.dataset.session;
-      empty.hidden = false;
       return;
     }
 
-    empty.hidden = true;
     frame.hidden = false;
     if (frame.dataset.session !== active.id) {
       frame.src = active.url;
@@ -79,52 +85,85 @@
     }
   }
 
-  async function closeTab(tabId) {
-    if (tabs.length <= 1) return;
+  async function renameTab(tab) {
+    const nextTitle = window.prompt("Rename terminal:", tab.title);
+    if (nextTitle === null) return;
 
-    const closingIndex = tabs.findIndex(tab => tab.id === tabId);
-    const wasActive = activeId === tabId;
+    const title = nextTitle.trim();
+    if (!title) {
+      showStatus("Terminal name cannot be empty.");
+      return;
+    }
+
     try {
-      await api("/api/tabs/" + encodeURIComponent(tabId), { method: "DELETE" });
-      tabs = tabs.filter(tab => tab.id !== tabId);
-
-      if (wasActive) {
-        const nextIndex = Math.min(closingIndex, tabs.length - 1);
-        activeId = tabs[nextIndex]?.id || null;
-      }
+      const data = await api("/api/tabs/" + encodeURIComponent(tab.id), {
+        method: "PATCH",
+        body: JSON.stringify({ title })
+      });
+      tabs = tabs.map(item => item.id === tab.id ? data.tab : item);
       showStatus("");
       render();
     } catch (error) {
       showStatus(error.message);
+    }
+  }
+
+  async function closeTab(tabId) {
+    const closingIndex = tabs.findIndex(tab => tab.id === tabId);
+    if (closingIndex < 0) return;
+
+    try {
+      await api("/api/tabs/" + encodeURIComponent(tabId), { method: "DELETE" });
+      tabs = tabs.filter(tab => tab.id !== tabId);
+
+      if (activeId === tabId) {
+        const nextIndex = Math.min(closingIndex, tabs.length - 1);
+        activeId = tabs[nextIndex]?.id || null;
+      }
+
+      showStatus("");
+      render();
+    } catch (error) {
+      showStatus(error.message);
+    }
+  }
+
+  async function createTab() {
+    if (tabs.length >= maxTabs) {
+      showStatus("Maximum of " + maxTabs + " terminals reached.");
+      return;
+    }
+
+    addButton.disabled = true;
+    try {
+      const data = await api("/api/tabs", {
+        method: "POST",
+        body: JSON.stringify({ title: "Terminal " + (tabs.length + 1) })
+      });
+      tabs.push(data.tab);
+      activeId = data.tab.id;
+      showStatus("");
+      render();
+    } catch (error) {
+      showStatus(error.message);
+    } finally {
+      addButton.disabled = tabs.length >= maxTabs;
     }
   }
 
   async function refresh() {
     const data = await api("/api/tabs");
-    tabs = data.tabs;
+    tabs = Array.isArray(data.tabs) ? data.tabs : [];
+    maxTabs = Number(data.max_tabs) || 10;
+
     if (!tabs.some(tab => tab.id === activeId)) {
-      activeId = tabs.length ? tabs[0].id : null;
+      activeId = tabs[0]?.id || null;
     }
+
     render();
+    addButton.disabled = tabs.length >= maxTabs;
   }
 
-  addButton.addEventListener("click", async () => {
-    addButton.disabled = true;
-    try {
-      const data = await api("/api/tabs", {
-        method: "POST",
-        body: JSON.stringify({ title: "Terminal" })
-      });
-      tabs.push(data.tab);
-      activeId = data.tab.id;
-      render();
-      showStatus("");
-    } catch (error) {
-      showStatus(error.message);
-    } finally {
-      addButton.disabled = false;
-    }
-  });
-
+  addButton.addEventListener("click", createTab);
   refresh().catch(error => showStatus(error.message));
 })();
