@@ -4,18 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b0e">
-  <title>Terminal</title>
+  <title>GoofyTerminal</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <main class="terminal-app">
-    <div class="tabbar">
+    <header class="tabbar">
       <nav id="tabs" class="tabs" aria-label="Terminal tabs"></nav>
-      <button id="add-tab" class="add-tab" type="button" aria-label="New terminal tab" title="New tab">+</button>
-    </div>
-    <iframe id="terminal-frame" title="Terminal session" allow="clipboard-read; clipboard-write"></iframe>
-    <div id="terminal-empty" class="empty-state" hidden>No terminal tab available.</div>
-    <p id="status" class="status" role="status" aria-live="polite"></p>
+      <button id="add-tab" class="add-tab" type="button" aria-label="Create new terminal" title="New terminal">+</button>
+    </header>
+    <section class="terminal-workspace" aria-label="Terminal workspace">
+      <iframe id="terminal-frame" title="Terminal session" allow="clipboard-read; clipboard-write"></iframe>
+    </section>
+    <p id="status" class="status" role="status" aria-live="polite" hidden></p>
   </main>
   <script>window.GT_CSRF_TOKEN = {{ csrf_token|tojson }};</script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
