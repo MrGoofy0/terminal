@@ -14,7 +14,7 @@
       <button id="add-tab" class="add-tab" type="button" aria-label="Create new terminal" title="New terminal">+</button>
     </header>
     <section class="terminal-workspace" aria-label="Terminal workspace">
-      <iframe id="terminal-frame" title="Terminal session" allow="clipboard-read; clipboard-write"></iframe>
+      <iframe id="terminal-frame" title="Terminal session" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-pointer-lock" allow="clipboard-read; clipboard-write"></iframe>
     </section>
     <p id="status" class="status" role="status" aria-live="polite" hidden></p>
   </main>
