@@ -192,10 +192,20 @@ def rename_tab(tab_id):
 @app.delete("/api/tabs/<tab_id>")
 def delete_tab(tab_id):
     with LOCK:
-        if len(TABS) <= 1:
-            return jsonify(error="At least one terminal tab must remain."), 400
+        if tab_id not in TABS:
+            return jsonify(error="Terminal tab not found."), 404
+        is_last_tab = len(TABS) == 1
+
     if not close_tab(tab_id):
         return jsonify(error="Terminal tab not found."), 404
+
+    if is_last_tab:
+        try:
+            replacement = create_tab("Terminal")
+        except (ValueError, OSError, RuntimeError) as exc:
+            return jsonify(error="Terminal closed, but a replacement could not start: " + str(exc)), 500
+        return jsonify(ok=True, replacement=replacement)
+
     return jsonify(ok=True)
 
 
