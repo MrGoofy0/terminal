@@ -113,10 +113,13 @@
     if (closingIndex < 0) return;
 
     try {
-      await api("/api/tabs/" + encodeURIComponent(tabId), { method: "DELETE" });
+      const data = await api("/api/tabs/" + encodeURIComponent(tabId), { method: "DELETE" });
       tabs = tabs.filter(tab => tab.id !== tabId);
 
-      if (activeId === tabId) {
+      if (data.replacement) {
+        tabs = [data.replacement];
+        activeId = data.replacement.id;
+      } else if (activeId === tabId) {
         const nextIndex = Math.min(closingIndex, tabs.length - 1);
         activeId = tabs[nextIndex]?.id || null;
       }
